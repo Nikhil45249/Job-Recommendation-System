@@ -53,7 +53,7 @@ async function registerUser(req, res) {
         })
 
     }
-    catch(error){
+    catch (error) {
 
         console.error("Registration error:", error);
 
@@ -68,38 +68,44 @@ async function registerUser(req, res) {
         });
 
     }
-    
+
 }
 
 
-async function loginUser(req,res){
-    try{
-        const{email,password}=req.body;
-        if(email==null || password==null){
+async function loginUser(req, res) {
+    try {
+        const { email, password } = req.body;
+        if (email == null || password == null) {
             return res.status(400).json({
-                message:"email and password are required!"
+                message: "email and password are required!"
             })
         }
-        const User = await userModel.findOne({email:email.trim().toLowerCase()}).select('+password')
-        if(User==null){
+        const User = await userModel.findOne({ email: email.trim().toLowerCase() }).select('+password')
+        if (User == null) {
             return res.status(401).json({
-                message:"Invalid user or password"
+                message: "Invalid user or password"
             })
         }
 
-        const isPasswordCorrect = await bcrypt.compare(password,User.password);
-        if(isPasswordCorrect==false){
+        const isPasswordCorrect = await bcrypt.compare(password, User.password);
+        if (isPasswordCorrect == false) {
             return res.status(401).json({
-                message:"invalid user or password",
+                message: "invalid user or password",
             })
         }
 
-        const token =  jwt.sign({id:User._id},process.env.JWT_SECRET);
-        res.cookie('token',token);
+        const token = jwt.sign({ id: User._id }, process.env.JWT_SECRET, { expiresIn: '1d' });
+        
+        res.cookie('token', token, {      // we are saving cookies in httpOnly setting prevents frontend JavaScript from directly reading the cookie
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 24 * 60 * 60 * 1000
+        });
 
         return res.status(200).json({
-            message:"Login Successfully!",
-            user:{
+            message: "Login Successfully!",
+            user: {
                 id: User._id,
                 username: User.username,
                 email: User.email,
@@ -109,13 +115,13 @@ async function loginUser(req,res){
         })
 
     }
-    catch(error){
-        console.log("Login Error:",error);
+    catch (error) {
+        console.log("Login Error:", error);
         return res.status(500).json({
-            message:"Internal server error!"
+            message: "Internal server error!"
         })
 
     }
 }
 
-module.exports = { registerUser,loginUser }
+module.exports = { registerUser, loginUser }
