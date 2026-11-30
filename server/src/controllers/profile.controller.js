@@ -52,12 +52,46 @@ async function getMyProfile(req, res) {
 
     }
     catch (error) {
-        console.log("Profile fetching error",error);
+        console.log("Profile fetching error", error);
         return res.status(500).json({
-            message:"Internal server error"
+            message: "Internal server error"
         })
 
     }
 }
 
-module.exports = { createProfile,getMyProfile }
+async function updateProfile(req, res) {
+
+    try {
+        
+        const profile = await profileModel.findOneAndUpdate(
+            { userId: req.user._id },
+            { $set: req.body },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (profile == null) {
+            return res.status(404).json({
+                message: "Profile not found, First create your Profile"
+            })
+        }
+
+        return res.status(200).json({
+            message: "Profile update successfully!"
+        })
+    }
+    catch (error) {
+        console.log("Profile update error",error);
+        return res.status(500).json({
+            message:"Internal server error",
+            error:error.message
+        })
+
+    }
+
+}
+
+module.exports = { createProfile, getMyProfile,updateProfile }
