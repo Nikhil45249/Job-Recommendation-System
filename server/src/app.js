@@ -3,7 +3,7 @@ const cookieparser= require('cookie-parser')
 const connectDB = require('./db/db')
 const authRoutes = require('../src/routes/auth.routes')
 const profileRoutes = require('./routes/profile.routes')
-
+const jobRoutes = require('./routes/job.routes')
 const adminRoutes = require('./routes/admin.routes')
 connectDB()
 const app = express()
@@ -13,7 +13,7 @@ app.use(express.json())
 
 app.use('/api/auth',authRoutes)
 app.use('/api/profile',profileRoutes)
-
+app.use('/api/jobs',jobRoutes)
 app.use('/api/admin',adminRoutes)
 
 module.exports= app
