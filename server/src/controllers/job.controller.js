@@ -335,7 +335,10 @@ async function searchJob(req, res) {
             location,
             skills,
             experienceLevel,
-            employmentType
+            employmentType,
+            minSalary,
+            maxSalary,
+            postedWithin
         } = req.query;
 
         // always filter active jobs
@@ -386,6 +389,43 @@ async function searchJob(req, res) {
             filter.employmentType = employmentType;
         }
 
+        // Filter by minimum salary
+        if (minSalary) {
+            filter['salary.max'] = {
+                $gte: Number(minSalary)
+            };
+        }
+
+        // Filter by maximum salary
+        if (maxSalary) {
+            filter['salary.min'] = {
+                $lte: Number(maxSalary)
+            };
+        }
+
+        // Filter jobs by posting date
+        if (postedWithin !== undefined) {
+
+            const days = Number(postedWithin);
+
+            // Validate number of days
+            if (
+                !Number.isInteger(days) ||
+                days < 1 ||
+                days > 365
+            ) {
+                return res.status(400).json({
+                    message: "postedWithin must be a number between 1 and 365"
+                });
+            }
+
+            const date = new Date();
+            date.setDate(date.getDate() - days);
+
+            filter.postedAt = {
+                $gte: date
+            };
+        }
 
         const totalJobs = await jobModel.countDocuments(filter);
         const totalPages = Math.ceil(totalJobs / limit);
