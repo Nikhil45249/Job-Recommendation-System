@@ -1,11 +1,11 @@
 const express = require('express')
 const cookieparser= require('cookie-parser')
-const connectDB = require('./db/db')
+// const connectDB = require('./db/db')
 const authRoutes = require('../src/routes/auth.routes')
 const profileRoutes = require('./routes/profile.routes')
 const jobRoutes = require('./routes/job.routes')
 const adminRoutes = require('./routes/admin.routes')
-connectDB()
+// connectDB()
 const app = express()
 
 app.use(cookieparser())
