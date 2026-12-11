@@ -1,4 +1,3 @@
-
 const fs = require('fs');
 const path = require('path');
 
@@ -34,18 +33,8 @@ if (!Array.isArray(taxonomy.technologies)) {
 function normalizeTechnologyTextPreserveCase(text) {
     return String(text || '')
         .normalize('NFKC')
-
-        // Convert .NET into a consistent searchable token.
-        // Examples:
-        // .NET       -> dotnet
-        // ASP.NET    -> ASP dotnet
-        // .NET Core  -> dotnet Core
         .replace(/\.net\b/gi, ' dotnet ')
-
-        // Normalize punctuation and separators while
-        // preserving C++, C#, and F#.
         .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
-
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -58,11 +47,6 @@ function normalizeTechnologyText(text) {
 // ======================================================
 // 3. CANONICAL NAME OVERRIDES
 // ======================================================
-
-// These records represent duplicate concepts, spelling
-// variations, or alternative names.
-//
-// The target technology must exist in the taxonomy.
 
 const canonicalNameOverrides = {
     'Haksell': 'Haskell',
@@ -83,14 +67,6 @@ const canonicalNameOverrides = {
 // ======================================================
 // 4. SPECIAL SEARCH TERMS
 // ======================================================
-
-// Additional commonly used technology names.
-//
-// HTML and CSS are deliberately NOT mapped to the
-// combined HTML/CSS taxonomy record.
-//
-// If HTML and CSS have individual canonical records,
-// their names will automatically be indexed.
 
 const specialTerms = {
     'Node.js': [
@@ -116,9 +92,6 @@ const specialTerms = {
 // 5. UNRELIABLE ALIAS CONFIGURATION
 // ======================================================
 
-// Aliases that should not be accepted from particular
-// taxonomy records.
-
 const ignoredAliasesByTechnology = {
     'Haksell': [
         'Haskell'
@@ -138,16 +111,6 @@ const ignoredAliasesByTechnology = {
         'SAP WM'
     ]
 };
-
-// Short and ambiguous technology terms.
-//
-// These are matched case-sensitively.
-//
-// Examples:
-// "Go developer"       -> Go
-// "we go beyond"       -> no Go
-// "C programming"      -> C
-// "QA engineer"        -> QA
 
 const caseSensitiveTerms = new Set([
     'go',
@@ -198,8 +161,6 @@ function getRecordQualityScore(record) {
 function selectBestRecord(records, canonicalName) {
     return [...records].sort((a, b) => {
 
-        // Prefer the record whose actual name matches
-        // the chosen canonical name.
         const aExact = a.name === canonicalName ? 1 : 0;
         const bExact = b.name === canonicalName ? 1 : 0;
 
@@ -207,8 +168,6 @@ function selectBestRecord(records, canonicalName) {
             return bExact - aExact;
         }
 
-        // If both are equivalent, prefer the more
-        // complete and higher-quality record.
         const scoreDifference =
             getRecordQualityScore(b) -
             getRecordQualityScore(a);
@@ -217,7 +176,6 @@ function selectBestRecord(records, canonicalName) {
             return scoreDifference;
         }
 
-        // Final tie-breaker: latest update.
         return String(b.updated_at || '')
             .localeCompare(String(a.updated_at || ''));
 
@@ -250,9 +208,6 @@ for (const record of taxonomy.technologies) {
     canonicalGroups.get(key).records.push(record);
 }
 
-// Verify that every override points to an existing
-// canonical technology name.
-
 const originalCanonicalNames = new Set(
     taxonomy.technologies.map(record =>
         normalizeTechnologyText(record.name)
@@ -272,8 +227,6 @@ for (const [source, target] of Object.entries(
     }
 }
 
-// Select one representative record per canonical concept.
-
 const canonicalTechnologyMap = new Map();
 
 for (const [key, group] of canonicalGroups) {
@@ -286,8 +239,6 @@ for (const [key, group] of canonicalGroups) {
     canonicalTechnologyMap.set(key, {
         name: group.canonicalName,
         canonicalId: selectedRecord.canonical_id,
-
-        // Preserve contextual metadata for later use.
         requiresContext: group.records.some(
             record => record.requires_context === true
         )
@@ -321,9 +272,6 @@ for (const group of canonicalGroups.values()) {
         diagnostics.duplicateCanonicalGroups++;
     }
 }
-
-// Add a search term without replacing a term that
-// already has a higher priority.
 
 function addSearchTerm(term, technology, source) {
 
@@ -361,9 +309,6 @@ for (const record of taxonomy.technologies) {
     );
 
     if (!technology) continue;
-
-    // Original name and canonical name both point
-    // to the selected canonical technology.
 
     addSearchTerm(
         record.name,
@@ -468,9 +413,6 @@ for (const [key, candidate] of aliasCandidates) {
         ...candidate.technologies.values()
     ];
 
-    // A canonical name or special term already owns
-    // this search term.
-
     if (technologyIndex.has(key)) {
 
         const existing = technologyIndex.get(key);
@@ -487,9 +429,6 @@ for (const [key, candidate] of aliasCandidates) {
 
         continue;
     }
-
-    // Never guess when different technologies share
-    // the same alias.
 
     if (owners.length !== 1) {
         diagnostics.rejectedAmbiguousAliases++;
@@ -509,8 +448,6 @@ for (const [key, candidate] of aliasCandidates) {
 // 10. COMPILE SEARCH MATCHERS
 // ======================================================
 
-// Compile once at startup for better performance.
-
 function escapeRegex(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -518,11 +455,6 @@ function escapeRegex(text) {
 const compiledMatchers = [];
 
 for (const [key, entry] of technologyIndex) {
-
-    // The taxonomy's requires_context flag is also
-    // used for short single-token technologies.
-    //
-    // Example: Go, R, C, QA.
 
     const requiresCaseSensitiveMatch =
         caseSensitiveTerms.has(key) ||
@@ -565,9 +497,6 @@ function extractSkills(text) {
         return [];
     }
 
-    // Normalize punctuation consistently while preserving
-    // capitalization for ambiguous short terms.
-
     const normalizedText =
         normalizeTechnologyTextPreserveCase(text);
 
@@ -585,7 +514,6 @@ function extractSkills(text) {
 
         const technology = matcher.technology;
 
-        // Deduplicate by canonical ID.
         matchedSkills.set(
             technology.canonicalId,
             {
@@ -594,10 +522,6 @@ function extractSkills(text) {
             }
         );
     }
-
-    // Do not remove prefix-related technologies.
-    // For example, .NET and .NET Core can both be
-    // legitimate skills in the same description.
 
     return [...matchedSkills.values()];
 }
@@ -610,32 +534,120 @@ function getExtractorStats() {
 
     return {
         taxonomyRecords: taxonomy.technologies.length,
-
-        canonicalTechnologies:
-            canonicalTechnologyMap.size,
-
-        searchableTerms:
-            technologyIndex.size,
-
-        compiledMatchers:
-            compiledMatchers.length,
-
+        canonicalTechnologies: canonicalTechnologyMap.size,
+        searchableTerms: technologyIndex.size,
+        compiledMatchers: compiledMatchers.length,
         ...diagnostics
     };
 }
+// ======================================================
+// 13. UNKNOWN SKILL CANDIDATE DETECTION
+// ======================================================
+
+function findUnknownSkillCandidates(text, extractedSkills = []) {
+
+    // Normalize all already-recognized skills.
+    const knownSkills = new Set(
+        extractedSkills
+            .filter(skill =>
+                skill && typeof skill.name === 'string'
+            )
+            .map(skill =>
+                normalizeTechnologyText(skill.name)
+            )
+    );
+
+    // Generic job-description words that are not technologies.
+    const ignoredWords = new Set([
+        'required',
+        'preferred',
+        'skills',
+        'skill',
+        'experience',
+        'knowledge',
+        'working',
+        'ability',
+        'strong',
+        'good',
+        'excellent',
+        'responsibilities',
+        'qualifications',
+        'education',
+        'development',
+        'developer',
+        'engineer',
+        'candidate',
+        'role',
+        'job',
+        'team',
+        'years',
+        'year',
+        'must',
+        'should',
+        'will',
+        'plus',
+        'proficiency'
+    ]);
+
+    // Find capitalized words and short capitalized phrases.
+    const words = String(text || '').match(
+        /\b[A-Z][A-Za-z0-9+#.-]*(?:\s+[A-Z][A-Za-z0-9+#.-]*){0,2}\b/g
+    ) || [];
+
+    const candidates = new Set();
+
+    for (const word of words) {
+
+        const candidate = word.trim();
+
+        const normalizedCandidate =
+            normalizeTechnologyText(candidate);
+
+        if (normalizedCandidate.length < 2) {
+            continue;
+        }
+
+        // Ignore generic headings such as Required.
+        if (ignoredWords.has(normalizedCandidate)) {
+            continue;
+        }
+
+        // Ignore phrases made entirely of generic words.
+        const candidateWords =
+            normalizedCandidate.split(' ');
+
+        if (
+            candidateWords.every(part =>
+                ignoredWords.has(part)
+            )
+        ) {
+            continue;
+        }
+
+        // Ignore technologies already recognized by taxonomy.
+        if (knownSkills.has(normalizedCandidate)) {
+            continue;
+        }
+
+        candidates.add(candidate);
+    }
+
+    return [...candidates];
+}
 
 // ======================================================
-// 13. EXPORT FUNCTIONS
+// 14. EXPORT FUNCTIONS
 // ======================================================
 
 module.exports = {
     extractSkills,
     normalizeTechnologyText,
-    getExtractorStats
+    getExtractorStats,
+    findUnknownSkillCandidates
 };
 
 // ======================================================
-// 14. TESTS
+// 15. TESTS
 // ======================================================
 
 if (require.main === module) {
@@ -649,7 +661,7 @@ if (require.main === module) {
     console.log('\nTechnology catalogue loaded!');
 
     console.log(
-        'Total taxonomy records:',
+        'Total technology records:',
         taxonomy.technologies.length
     );
 
@@ -824,16 +836,18 @@ if (require.main === module) {
     );
 
     // --------------------------------------------------
-    // FINAL RESULT
+    // FINAL SKILL EXTRACTION RESULT
     // --------------------------------------------------
 
     console.log('\n================================');
     console.log('TEST SUMMARY');
     console.log('================================');
 
+    const passedSkillTests = 11 - failedTests;
+
     console.log(
         'Passed:',
-        normalizationTests.length + 11 - failedTests
+        normalizationTests.length + passedSkillTests
     );
 
     console.log(
@@ -845,6 +859,73 @@ if (require.main === module) {
         process.exitCode = 1;
         console.log('\nSome tests need attention.');
     } else {
-        console.log('\nAll tests passed!');
+        console.log('\nAll existing tests passed!');
     }
+
+        // --------------------------------------------------
+    // UNKNOWN SKILL CANDIDATE TESTS
+    // --------------------------------------------------
+
+    console.log('\nUNKNOWN SKILL CANDIDATE TEST');
+
+    const sampleText = `
+        Required skills:
+        Node.js, React, MongoDB, Bun, Drizzle ORM
+    `;
+
+    const knownSkills = extractSkills(sampleText);
+
+    const unknownCandidates = findUnknownSkillCandidates(
+        sampleText,
+        knownSkills
+    );
+
+    console.log('Known skills:');
+
+    console.log(
+        knownSkills.map(skill => skill.name)
+    );
+
+    console.log('Unknown candidates:');
+
+    console.log(unknownCandidates);
+
+    // Verify the exact expected candidates.
+    const expectedUnknownCandidates = [
+        'Bun',
+        'Drizzle ORM'
+    ];
+
+    const unknownTestsPassed =
+        JSON.stringify(unknownCandidates) ===
+        JSON.stringify(expectedUnknownCandidates);
+
+    console.log(
+        `${unknownTestsPassed ? 'PASS' : 'FAIL'} | ` +
+        'Ignores Required and detects Bun and Drizzle ORM'
+    );
+
+    if (!unknownTestsPassed) {
+
+        console.log(
+            'Expected:',
+            expectedUnknownCandidates
+        );
+
+        console.log(
+            'Actual:',
+            unknownCandidates
+        );
+
+        process.exitCode = 1;
+    }
+
+    // Final overall result.
+    if (!unknownTestsPassed) {
+        process.exitCode = 1;
+    }
+
+    console.log('\n================================');
+    console.log('ALL TESTING COMPLETED');
+    console.log('================================');
 }
