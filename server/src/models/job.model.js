@@ -104,7 +104,7 @@ const jobSchema = new mongoose.Schema({
         },
         period: {
             type: String,
-            enum: ['hourly', 'monthly', 'yearly', 'not_specified'],
+            enum: ['hourly', 'daily', 'monthly', 'yearly', 'not_specified'],
             default: 'not_specified'
         }
     },
