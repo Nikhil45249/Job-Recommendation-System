@@ -2,9 +2,9 @@
 const fs = require('fs');
 const path = require('path');
 
-// ==========================================
-// 1. LOAD TECHNOLOGY CATALOGUE
-// ==========================================
+// ======================================================
+// 1. LOAD TECHNOLOGY TAXONOMY
+// ======================================================
 
 const taxonomyPath = path.join(
     __dirname,
@@ -13,210 +13,838 @@ const taxonomyPath = path.join(
     'technology-taxonomy.json'
 );
 
+if (!fs.existsSync(taxonomyPath)) {
+    throw new Error(`Technology taxonomy not found: ${taxonomyPath}`);
+}
+
 const taxonomy = JSON.parse(
     fs.readFileSync(taxonomyPath, 'utf8')
 );
 
-console.log('Technology catalogue loaded!');
-console.log('Total technologies:', taxonomy.technologies.length);
+if (!Array.isArray(taxonomy.technologies)) {
+    throw new Error(
+        'Invalid taxonomy: technologies must be an array.'
+    );
+}
 
+// ======================================================
+// 2. TEXT NORMALIZATION
+// ======================================================
 
-// ==========================================
-// 2. NORMALIZE TECHNOLOGY TEXT
-// ==========================================
-
-function normalizeTechnologyText(text) {
+function normalizeTechnologyTextPreserveCase(text) {
     return String(text || '')
-        .toLowerCase()
         .normalize('NFKC')
-        .replace(/[._/-]+/g, ' ')
+
+        // Convert .NET into a consistent searchable token.
+        // Examples:
+        // .NET       -> dotnet
+        // ASP.NET    -> ASP dotnet
+        // .NET Core  -> dotnet Core
+        .replace(/\.net\b/gi, ' dotnet ')
+
+        // Normalize punctuation and separators while
+        // preserving C++, C#, and F#.
+        .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
+
         .replace(/\s+/g, ' ')
         .trim();
 }
 
+function normalizeTechnologyText(text) {
+    return normalizeTechnologyTextPreserveCase(text)
+        .toLowerCase();
+}
 
-// ==========================================
-// 3. SPECIAL MATCHING TERMS
-// ==========================================
+// ======================================================
+// 3. CANONICAL NAME OVERRIDES
+// ======================================================
 
-// These terms map to existing canonical technologies.
-// They do not create new technology records.
+// These records represent duplicate concepts, spelling
+// variations, or alternative names.
+//
+// The target technology must exist in the taxonomy.
 
-const specialTerms = {
-    'HTML/CSS': ['HTML', 'CSS']
+const canonicalNameOverrides = {
+    'Haksell': 'Haskell',
+    'React.js': 'React',
+    'Angular.js': 'Angular',
+    'Torch/PyTorch': 'PyTorch',
+    'Amazon Web Services (AWS)': 'AWS',
+    'Microsoft Azure': 'Azure',
+    'Golang': 'Go',
+    'Apache Kafka': 'Kafka',
+    'GraphGL': 'GraphQL',
+    'Microsoft PowerBI': 'Power BI',
+    'Huggingface Transformers': 'Hugging Face Transformers',
+    'Virtual Basic (VB)': 'Visual Basic',
+    'MS Dynamics AX': 'Microsoft Dynamics AX'
 };
 
+// ======================================================
+// 4. SPECIAL SEARCH TERMS
+// ======================================================
 
-// ==========================================
-// 4. CREATE SEARCHABLE TECHNOLOGY INDEX
-// ==========================================
+// Additional commonly used technology names.
+//
+// HTML and CSS are deliberately NOT mapped to the
+// combined HTML/CSS taxonomy record.
+//
+// If HTML and CSS have individual canonical records,
+// their names will automatically be indexed.
 
-const technologyIndex = new Map();
+const specialTerms = {
+    'Node.js': [
+        'NodeJS',
+        'Node JS'
+    ],
 
-for (const technology of taxonomy.technologies) {
+    'Kubernetes': [
+        'k8s'
+    ],
 
-    // Add canonical technology name
-    const canonicalName = normalizeTechnologyText(
-        technology.name
-    );
+    'Go': [
+        'Go language',
+        'Go programming'
+    ],
 
-    if (
-        canonicalName &&
-        !technologyIndex.has(canonicalName)
-    ) {
-        technologyIndex.set(canonicalName, technology);
+    'AWS': [
+        'Amazon Web Services'
+    ]
+};
+
+// ======================================================
+// 5. UNRELIABLE ALIAS CONFIGURATION
+// ======================================================
+
+// Aliases that should not be accepted from particular
+// taxonomy records.
+
+const ignoredAliasesByTechnology = {
+    'Haksell': [
+        'Haskell'
+    ],
+
+    'SASS': [
+        'CSS',
+        'SAS',
+        'SCSS'
+    ],
+
+    'SCSS': [
+        'SASS'
+    ],
+
+    'SAP EWM': [
+        'SAP WM'
+    ]
+};
+
+// Short and ambiguous technology terms.
+//
+// These are matched case-sensitively.
+//
+// Examples:
+// "Go developer"       -> Go
+// "we go beyond"       -> no Go
+// "C programming"      -> C
+// "QA engineer"        -> QA
+
+const caseSensitiveTerms = new Set([
+    'go',
+    'c',
+    'r',
+    'ai',
+    'qa',
+    'ea',
+    'qt',
+    's3',
+    'js',
+    'ts',
+    'k6'
+]);
+
+// ======================================================
+// 6. DUPLICATE RECORD SELECTION
+// ======================================================
+
+function getRecordQualityScore(record) {
+    let score = 0;
+
+    if (record.description) {
+        score += 30;
     }
 
-    // Add special matching terms
-    for (const term of specialTerms[technology.name] || []) {
-
-        const normalizedTerm = normalizeTechnologyText(term);
-
-        if (
-            normalizedTerm &&
-            !technologyIndex.has(normalizedTerm)
-        ) {
-            technologyIndex.set(normalizedTerm, technology);
-        }
+    if (record.explanation) {
+        score += 20;
     }
 
-    // Add technology aliases
-    for (const alias of technology.aliases || []) {
+    score += Number(record.revision || 0) * 10;
 
-        const normalizedAlias = normalizeTechnologyText(alias);
+    if (record.lifecycle === 'active') {
+        score += 5;
+    }
 
-        if (
-            normalizedAlias &&
-            !technologyIndex.has(normalizedAlias)
-        ) {
-            technologyIndex.set(normalizedAlias, technology);
+    if (Array.isArray(record.category_ids)) {
+        score += record.category_ids.length;
+    }
+
+    if (Array.isArray(record.domain_ids)) {
+        score += record.domain_ids.length;
+    }
+
+    return score;
+}
+
+function selectBestRecord(records, canonicalName) {
+    return [...records].sort((a, b) => {
+
+        // Prefer the record whose actual name matches
+        // the chosen canonical name.
+        const aExact = a.name === canonicalName ? 1 : 0;
+        const bExact = b.name === canonicalName ? 1 : 0;
+
+        if (aExact !== bExact) {
+            return bExact - aExact;
         }
+
+        // If both are equivalent, prefer the more
+        // complete and higher-quality record.
+        const scoreDifference =
+            getRecordQualityScore(b) -
+            getRecordQualityScore(a);
+
+        if (scoreDifference !== 0) {
+            return scoreDifference;
+        }
+
+        // Final tie-breaker: latest update.
+        return String(b.updated_at || '')
+            .localeCompare(String(a.updated_at || ''));
+
+    })[0];
+}
+
+// ======================================================
+// 7. BUILD CANONICAL TECHNOLOGY COLLECTION
+// ======================================================
+
+const canonicalGroups = new Map();
+
+for (const record of taxonomy.technologies) {
+
+    const canonicalName =
+        canonicalNameOverrides[record.name] ||
+        record.name;
+
+    const key = normalizeTechnologyText(canonicalName);
+
+    if (!key) continue;
+
+    if (!canonicalGroups.has(key)) {
+        canonicalGroups.set(key, {
+            canonicalName,
+            records: []
+        });
+    }
+
+    canonicalGroups.get(key).records.push(record);
+}
+
+// Verify that every override points to an existing
+// canonical technology name.
+
+const originalCanonicalNames = new Set(
+    taxonomy.technologies.map(record =>
+        normalizeTechnologyText(record.name)
+    )
+);
+
+for (const [source, target] of Object.entries(
+    canonicalNameOverrides
+)) {
+    if (!originalCanonicalNames.has(
+        normalizeTechnologyText(target)
+    )) {
+        throw new Error(
+            `Invalid canonical override: ${source} -> ${target}. ` +
+            `Target does not exist in taxonomy.`
+        );
     }
 }
 
-console.log('\nTechnology index created!');
-console.log('Total searchable terms:', technologyIndex.size);
+// Select one representative record per canonical concept.
 
+const canonicalTechnologyMap = new Map();
 
-// ==========================================
-// 5. EXTRACT SKILLS FROM TEXT
-// ==========================================
+for (const [key, group] of canonicalGroups) {
+
+    const selectedRecord = selectBestRecord(
+        group.records,
+        group.canonicalName
+    );
+
+    canonicalTechnologyMap.set(key, {
+        name: group.canonicalName,
+        canonicalId: selectedRecord.canonical_id,
+
+        // Preserve contextual metadata for later use.
+        requiresContext: group.records.some(
+            record => record.requires_context === true
+        )
+    });
+}
+
+// ======================================================
+// 8. CANONICAL NAME LOOKUP
+// ======================================================
+
+const canonicalNameLookup = new Map(
+    canonicalTechnologyMap
+);
+
+// ======================================================
+// 9. SEARCH INDEX CONSTRUCTION
+// ======================================================
+
+const technologyIndex = new Map();
+
+const diagnostics = {
+    acceptedAliases: 0,
+    ignoredAliases: 0,
+    rejectedAmbiguousAliases: 0,
+    shadowedAliasConflicts: 0,
+    duplicateCanonicalGroups: 0
+};
+
+for (const group of canonicalGroups.values()) {
+    if (group.records.length > 1) {
+        diagnostics.duplicateCanonicalGroups++;
+    }
+}
+
+// Add a search term without replacing a term that
+// already has a higher priority.
+
+function addSearchTerm(term, technology, source) {
+
+    const key = normalizeTechnologyText(term);
+
+    if (!key || !technology) {
+        return false;
+    }
+
+    if (technologyIndex.has(key)) {
+        return false;
+    }
+
+    technologyIndex.set(key, {
+        searchTerm: String(term),
+        technology,
+        source
+    });
+
+    return true;
+}
+
+// ------------------------------------------------------
+// PRIORITY 1: CANONICAL TECHNOLOGY NAMES
+// ------------------------------------------------------
+
+for (const record of taxonomy.technologies) {
+
+    const canonicalName =
+        canonicalNameOverrides[record.name] ||
+        record.name;
+
+    const technology = canonicalNameLookup.get(
+        normalizeTechnologyText(canonicalName)
+    );
+
+    if (!technology) continue;
+
+    // Original name and canonical name both point
+    // to the selected canonical technology.
+
+    addSearchTerm(
+        record.name,
+        technology,
+        'canonical'
+    );
+
+    addSearchTerm(
+        canonicalName,
+        technology,
+        'canonical'
+    );
+}
+
+// ------------------------------------------------------
+// PRIORITY 2: EXPLICIT SPECIAL TERMS
+// ------------------------------------------------------
+
+for (const [targetName, terms] of Object.entries(
+    specialTerms
+)) {
+
+    const technology = canonicalNameLookup.get(
+        normalizeTechnologyText(targetName)
+    );
+
+    if (!technology) {
+        console.warn(
+            `Special term target not found: ${targetName}`
+        );
+
+        continue;
+    }
+
+    for (const term of terms) {
+        addSearchTerm(
+            term,
+            technology,
+            'special'
+        );
+    }
+}
+
+// ------------------------------------------------------
+// PRIORITY 3: COLLECT TAXONOMY ALIASES
+// ------------------------------------------------------
+
+const aliasCandidates = new Map();
+
+for (const record of taxonomy.technologies) {
+
+    const canonicalName =
+        canonicalNameOverrides[record.name] ||
+        record.name;
+
+    const technology = canonicalNameLookup.get(
+        normalizeTechnologyText(canonicalName)
+    );
+
+    if (!technology) continue;
+
+    const ignoredAliases =
+        ignoredAliasesByTechnology[record.name] || [];
+
+    for (const alias of record.aliases || []) {
+
+        const aliasKey = normalizeTechnologyText(alias);
+
+        const isIgnored = ignoredAliases.some(
+            ignored =>
+                normalizeTechnologyText(ignored) === aliasKey
+        );
+
+        if (isIgnored) {
+            diagnostics.ignoredAliases++;
+            continue;
+        }
+
+        if (!aliasKey) continue;
+
+        if (!aliasCandidates.has(aliasKey)) {
+            aliasCandidates.set(aliasKey, {
+                term: alias,
+                technologies: new Map()
+            });
+        }
+
+        aliasCandidates.get(aliasKey).technologies.set(
+            technology.canonicalId,
+            technology
+        );
+    }
+}
+
+// ------------------------------------------------------
+// PRIORITY 4: ACCEPT ONLY SAFE ALIASES
+// ------------------------------------------------------
+
+for (const [key, candidate] of aliasCandidates) {
+
+    const owners = [
+        ...candidate.technologies.values()
+    ];
+
+    // A canonical name or special term already owns
+    // this search term.
+
+    if (technologyIndex.has(key)) {
+
+        const existing = technologyIndex.get(key);
+
+        const conflictingOwners = owners.some(
+            owner =>
+                owner.canonicalId !==
+                existing.technology.canonicalId
+        );
+
+        if (conflictingOwners) {
+            diagnostics.shadowedAliasConflicts++;
+        }
+
+        continue;
+    }
+
+    // Never guess when different technologies share
+    // the same alias.
+
+    if (owners.length !== 1) {
+        diagnostics.rejectedAmbiguousAliases++;
+        continue;
+    }
+
+    if (addSearchTerm(
+        candidate.term,
+        owners[0],
+        'alias'
+    )) {
+        diagnostics.acceptedAliases++;
+    }
+}
+
+// ======================================================
+// 10. COMPILE SEARCH MATCHERS
+// ======================================================
+
+// Compile once at startup for better performance.
+
+function escapeRegex(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const compiledMatchers = [];
+
+for (const [key, entry] of technologyIndex) {
+
+    // The taxonomy's requires_context flag is also
+    // used for short single-token technologies.
+    //
+    // Example: Go, R, C, QA.
+
+    const requiresCaseSensitiveMatch =
+        caseSensitiveTerms.has(key) ||
+        (
+            entry.technology.requiresContext &&
+            !key.includes(' ') &&
+            key.length <= 3
+        );
+
+    const searchText =
+        normalizeTechnologyTextPreserveCase(
+            entry.searchTerm
+        );
+
+    if (!searchText) continue;
+
+    const escapedTerm = escapeRegex(searchText);
+
+    const regex = new RegExp(
+        `(^|[^\\p{L}\\p{N}_+#])${escapedTerm}` +
+        `(?![\\p{L}\\p{N}_+#])`,
+        requiresCaseSensitiveMatch ? 'u' : 'iu'
+    );
+
+    compiledMatchers.push({
+        searchTerm: entry.searchTerm,
+        technology: entry.technology,
+        regex,
+        caseSensitive: requiresCaseSensitiveMatch
+    });
+}
+
+// ======================================================
+// 11. EXTRACT SKILLS
+// ======================================================
 
 function extractSkills(text) {
 
-    const normalizedText = normalizeTechnologyText(text);
+    if (typeof text !== 'string' || !text.trim()) {
+        return [];
+    }
+
+    // Normalize punctuation consistently while preserving
+    // capitalization for ambiguous short terms.
+
+    const normalizedText =
+        normalizeTechnologyTextPreserveCase(text);
 
     if (!normalizedText) {
         return [];
     }
 
-    const matchedSkills = [];
+    const matchedSkills = new Map();
 
-    for (const [searchTerm, technology] of technologyIndex) {
+    for (const matcher of compiledMatchers) {
 
-        if (!searchTerm) {
-            continue;
-        }
+        const matches = matcher.regex.test(normalizedText);
 
-        // Escape special regex characters
-        const escapedTerm = searchTerm.replace(
-            /[.*+?^${}()|[\]\\]/g,
-            '\\$&'
-        );
+        if (!matches) continue;
 
-        // Match complete words or phrases.
-        // Allows punctuation around technology names.
-        const regex = new RegExp(
-            `(^|[^\\p{L}\\p{N}])${escapedTerm}(?![\\p{L}\\p{N}])`,
-            'iu'
-        );
+        const technology = matcher.technology;
 
-        if (regex.test(normalizedText)) {
-
-            matchedSkills.push({
+        // Deduplicate by canonical ID.
+        matchedSkills.set(
+            technology.canonicalId,
+            {
                 name: technology.name,
-                canonicalId: technology.canonical_id
-            });
-        }
+                canonicalId: technology.canonicalId
+            }
+        );
     }
 
+    // Do not remove prefix-related technologies.
+    // For example, .NET and .NET Core can both be
+    // legitimate skills in the same description.
 
-    // ==========================================
-    // 6. REMOVE DUPLICATE CANONICAL TECHNOLOGIES
-    // ==========================================
-
-    const uniqueSkills = [
-        ...new Map(
-            matchedSkills.map(skill => [
-                skill.canonicalId,
-                skill
-            ])
-        ).values()
-    ];
-
-
-    // ==========================================
-    // 7. REMOVE OVERLAPPING TECHNOLOGY MATCHES
-    // ==========================================
-
-    const filteredSkills = uniqueSkills.filter(skill => {
-
-        return !uniqueSkills.some(otherSkill => {
-
-            if (skill.canonicalId === otherSkill.canonicalId) {
-                return false;
-            }
-
-            const shorterName = normalizeTechnologyText(
-                skill.name
-            );
-
-            const longerName = normalizeTechnologyText(
-                otherSkill.name
-            );
-
-            return (
-                longerName.length > shorterName.length &&
-                longerName.startsWith(shorterName + ' ')
-            );
-        });
-    });
-
-    return filteredSkills;
+    return [...matchedSkills.values()];
 }
 
+// ======================================================
+// 12. EXTRACTOR STATISTICS
+// ======================================================
 
-// ==========================================
-// 8. TEST TEXT NORMALIZATION
-// ==========================================
+function getExtractorStats() {
 
-console.log('\nText normalization tests:');
+    return {
+        taxonomyRecords: taxonomy.technologies.length,
 
-console.log(normalizeTechnologyText('Node.JS'));
-console.log(normalizeTechnologyText('React.js'));
-console.log(normalizeTechnologyText('Mongo-DB'));
-console.log(normalizeTechnologyText('  PYTHON  '));
+        canonicalTechnologies:
+            canonicalTechnologyMap.size,
 
+        searchableTerms:
+            technologyIndex.size,
 
-// ==========================================
-// 9. TEST SKILL EXTRACTION
-// ==========================================
+        compiledMatchers:
+            compiledMatchers.length,
 
-const testDescription = `
-    We are looking for a Full Stack Developer.
+        ...diagnostics
+    };
+}
 
-    Required skills:
-    JavaScript, TypeScript, Node.js, Express.js,
-    React.js, Angular, MongoDB, MySQL, PostgreSQL,
-    Python, Java, PHP, Docker, Kubernetes,
-    AWS, Git, HTML, CSS, Redis, GraphQL.
+// ======================================================
+// 13. EXPORT FUNCTIONS
+// ======================================================
 
-    Experience with REST APIs and Microservices is preferred.
-`;
+module.exports = {
+    extractSkills,
+    normalizeTechnologyText,
+    getExtractorStats
+};
 
-console.log('\nExtracted skills:');
+// ======================================================
+// 14. TESTS
+// ======================================================
 
-console.dir(
-    extractSkills(testDescription),
-    { depth: null }
-);
+if (require.main === module) {
+
+    const assert = require('assert');
+
+    console.log('\n================================');
+    console.log('TECHNOLOGY SKILL EXTRACTOR');
+    console.log('================================');
+
+    console.log('\nTechnology catalogue loaded!');
+
+    console.log(
+        'Total taxonomy records:',
+        taxonomy.technologies.length
+    );
+
+    console.log('\nTechnology index created!');
+
+    console.log(
+        JSON.stringify(getExtractorStats(), null, 2)
+    );
+
+    // --------------------------------------------------
+    // NORMALIZATION TESTS
+    // --------------------------------------------------
+
+    console.log('\nNORMALIZATION TESTS');
+
+    const normalizationTests = [
+        ['Node.js', 'node js'],
+        ['React.js', 'react js'],
+        ['MongoDB', 'mongodb'],
+        ['.NET', 'dotnet'],
+        ['ASP.NET', 'asp dotnet'],
+        ['.NET Core', 'dotnet core'],
+        ['C++', 'c++'],
+        ['C#', 'c#']
+    ];
+
+    for (const [input, expected] of normalizationTests) {
+
+        const actual = normalizeTechnologyText(input);
+
+        const passed = actual === expected;
+
+        console.log(
+            `${passed ? 'PASS' : 'FAIL'} | ${input} -> ${actual}`
+        );
+
+        assert.strictEqual(
+            actual,
+            expected,
+            `Normalization failed for ${input}`
+        );
+    }
+
+    // --------------------------------------------------
+    // SKILL EXTRACTION TESTS
+    // --------------------------------------------------
+
+    console.log('\nSKILL EXTRACTION TESTS');
+
+    let failedTests = 0;
+
+    function runTest(description, text, check) {
+
+        const results = extractSkills(text);
+
+        const names = results.map(skill => skill.name);
+
+        const passed = check(names);
+
+        console.log(
+            `${passed ? 'PASS' : 'FAIL'} | ${description}`
+        );
+
+        if (!passed) {
+            failedTests++;
+
+            console.log('Actual results:', names);
+        }
+
+        return passed;
+    }
+
+    runTest(
+        'Go developer detects Go',
+        'We need an experienced Go developer.',
+        names => names.includes('Go')
+    );
+
+    runTest(
+        'Ordinary lowercase go is ignored',
+        'We go beyond expectations.',
+        names => !names.includes('Go')
+    );
+
+    runTest(
+        'CSS does not become SASS or HTML/CSS',
+        'Experience with CSS is required.',
+        names =>
+            !names.includes('SASS') &&
+            !names.includes('HTML/CSS')
+    );
+
+    runTest(
+        'SCSS remains separate',
+        'Experience with SCSS.',
+        names =>
+            names.includes('SCSS') &&
+            !names.includes('SASS')
+    );
+
+    runTest(
+        'SASS remains separate',
+        'Experience with SASS.',
+        names =>
+            names.includes('SASS') &&
+            !names.includes('SCSS')
+    );
+
+    runTest(
+        'GraphGL resolves to GraphQL',
+        'Experience with GraphGL.',
+        names => names.includes('GraphQL')
+    );
+
+    runTest(
+        'NodeJS resolves to Node.js',
+        'Experience with NodeJS.',
+        names => names.includes('Node.js')
+    );
+
+    runTest(
+        '.NET Core is detected',
+        'Experience with .NET Core.',
+        names => names.includes('.NET Core')
+    );
+
+    runTest(
+        'ASP.NET is detected',
+        'Experience with ASP.NET.',
+        names => names.includes('ASP.NET')
+    );
+
+    runTest(
+        'Net salary does not become .NET',
+        'The role offers a competitive net salary.',
+        names =>
+            !names.some(name =>
+                normalizeTechnologyText(name)
+                    .startsWith('dotnet')
+            )
+    );
+
+    runTest(
+        'HTML/CSS combined phrase is detected',
+        'Experience with HTML/CSS.',
+        names => names.includes('HTML/CSS')
+    );
+
+    // --------------------------------------------------
+    // REALISTIC JOB DESCRIPTION TEST
+    // --------------------------------------------------
+
+    console.log('\nREALISTIC JOB DESCRIPTION TEST');
+
+    const testDescription = `
+        We are looking for a Full Stack Developer.
+
+        Required skills:
+        JavaScript, TypeScript, Node.js, Express.js,
+        React.js, Angular, MongoDB, MySQL,
+        PostgreSQL, Python, Java, PHP,
+        Docker, Kubernetes, AWS, Git,
+        HTML, CSS, Redis, GraphQL and REST APIs.
+
+        Experience with microservices is preferred.
+    `;
+
+    const extractedSkills = extractSkills(testDescription);
+
+    console.log(
+        JSON.stringify(extractedSkills, null, 2)
+    );
+
+    // --------------------------------------------------
+    // FINAL RESULT
+    // --------------------------------------------------
+
+    console.log('\n================================');
+    console.log('TEST SUMMARY');
+    console.log('================================');
+
+    console.log(
+        'Passed:',
+        normalizationTests.length + 11 - failedTests
+    );
+
+    console.log(
+        'Failed:',
+        failedTests
+    );
+
+    if (failedTests > 0) {
+        process.exitCode = 1;
+        console.log('\nSome tests need attention.');
+    } else {
+        console.log('\nAll tests passed!');
+    }
+}
