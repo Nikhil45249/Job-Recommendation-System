@@ -44,6 +44,116 @@ function normalizeTechnologyText(text) {
         .toLowerCase();
 }
 
+
+
+function normalizeTechnologyTextWithPositions(text) {
+    const originalText = String(text || '');
+    const segments = [];
+
+    const segmenter = new Intl.Segmenter(undefined, {
+        granularity: 'grapheme'
+    });
+
+    for (const item of segmenter.segment(originalText)) {
+        const normalized = item.segment.normalize('NFKC');
+
+        for (const character of normalized) {
+            segments.push({
+                character,
+                start: item.index,
+                end: item.index + item.segment.length
+            });
+        }
+    }
+
+    const replaced = [];
+
+    for (let i = 0; i < segments.length; i++) {
+        const current = segments[i];
+
+        const isDotNet =
+            current.character === '.' &&
+            segments[i + 1]?.character.toLowerCase() === 'n' &&
+            segments[i + 2]?.character.toLowerCase() === 'e' &&
+            segments[i + 3]?.character.toLowerCase() === 't' &&
+            !/[A-Za-z0-9_]/.test(
+                segments[i + 4]?.character || ''
+            );
+
+        if (isDotNet) {
+            const start = current.start;
+            const end = segments[i + 3].end;
+
+            for (const character of ' dotnet ') {
+                replaced.push({ character, start, end });
+            }
+
+            i += 3;
+            continue;
+        }
+
+        replaced.push(current);
+    }
+
+    const output = [];
+
+    for (const item of replaced) {
+        const isAllowed = /[\p{L}\p{N}+#]/u.test(item.character);
+        const character = isAllowed ? item.character : ' ';
+
+        if (character === ' ') {
+            if (
+                output.length === 0 ||
+                output[output.length - 1].character === ' '
+            ) {
+                if (output.length > 0) {
+                    output[output.length - 1].end = item.end;
+                }
+                continue;
+            }
+        }
+
+        output.push({
+            character,
+            start: item.start,
+            end: item.end
+        });
+    }
+
+    while (output.length && output[0].character === ' ') {
+        output.shift();
+    }
+
+    while (
+        output.length &&
+        output[output.length - 1].character === ' '
+    ) {
+        output.pop();
+    }
+
+    const normalizedText = output
+        .map(item => item.character)
+        .join('');
+
+    const positionMap = [];
+
+    for (const item of output) {
+        for (let i = 0; i < item.character.length; i++) {
+            positionMap.push({
+                start: item.start,
+                end: item.end
+            });
+        }
+    }
+
+    return {
+        normalizedText,
+        positionMap
+    };
+}
+
+
+
 // ======================================================
 // 3. CANONICAL NAME OVERRIDES
 // ======================================================
@@ -492,14 +602,16 @@ for (const [key, entry] of technologyIndex) {
 // ======================================================
 
 
-function extractSkills(text) {
 
+function extractSkills(text) {
     if (typeof text !== 'string' || !text.trim()) {
         return [];
     }
 
-    const normalizedText =
-        normalizeTechnologyTextPreserveCase(text);
+    const {
+        normalizedText,
+        positionMap
+    } = normalizeTechnologyTextWithPositions(text);
 
     if (!normalizedText) {
         return [];
@@ -508,8 +620,6 @@ function extractSkills(text) {
     const matchedSkills = new Map();
 
     for (const matcher of compiledMatchers) {
-
-        // Reset regex state before matching.
         matcher.regex.lastIndex = 0;
 
         const match = matcher.regex.exec(normalizedText);
@@ -518,25 +628,34 @@ function extractSkills(text) {
 
         const technology = matcher.technology;
 
-        // Capture the exact matched phrase.
-        const matchedText = match[0].trim();
-
         if (matchedSkills.has(technology.canonicalId)) {
             continue;
         }
 
-        matchedSkills.set(
-            technology.canonicalId,
-            {
-                name: technology.name,
-                canonicalId: technology.canonicalId,
-                matchedText
-            }
-        );
+        // Exclude the leading boundary character from the match.
+        const normalizedStart = match.index + match[1].length;
+        const normalizedEnd = normalizedStart +
+            match[0].length - match[1].length;
+
+        // Map normalized positions back to original text positions.
+        const startIndex = positionMap[normalizedStart].start;
+        const endIndex = positionMap[normalizedEnd - 1].end;
+
+        // Extract the exact original text.
+        const matchedText = text.slice(startIndex, endIndex);
+
+        matchedSkills.set(technology.canonicalId, {
+            name: technology.name,
+            canonicalId: technology.canonicalId,
+            matchedText,
+            startIndex,
+            endIndex
+        });
     }
 
     return [...matchedSkills.values()];
 }
+
 
 
 // ======================================================
@@ -848,35 +967,71 @@ if (require.main === module) {
         JSON.stringify(extractedSkills, null, 2)
     );
 
-    // --------------------------------------------------
-    // FINAL SKILL EXTRACTION RESULT
+       // --------------------------------------------------
+    // EVIDENCE AND POSITION TESTS
     // --------------------------------------------------
 
     console.log('\n================================');
     console.log('TEST SUMMARY');
     console.log('================================');
 
-    const passedSkillTests = 11 - failedTests;
+    // --------------------------------------------------
+    // EVIDENCE AND POSITION TESTS
+    // --------------------------------------------------
 
-    console.log(
-        'Passed:',
-        normalizationTests.length + passedSkillTests
-    );
+    console.log('\nEVIDENCE AND POSITION TESTS');
 
-    console.log(
-        'Failed:',
-        failedTests
-    );
+    function runEvidenceTest(description, sourceText, skillName, expectedText) {
+        const skill = extractSkills(sourceText).find(
+            item => item.name === skillName
+        );
 
-    if (failedTests > 0) {
-        process.exitCode = 1;
-        console.log('\nSome tests need attention.');
-    } else {
-        console.log('\nAll existing tests passed!');
+        const passed = Boolean(
+            skill &&
+            skill.matchedText === expectedText &&
+            sourceText.slice(skill.startIndex, skill.endIndex) === expectedText
+        );
+
+        console.log(
+            `${passed ? 'PASS' : 'FAIL'} | ${description}`
+        );
+
+        if (!passed) {
+            failedTests++;
+            console.log('Actual result:', skill || 'Skill not found');
+        }
     }
 
-        // --------------------------------------------------
-    // UNKNOWN SKILL CANDIDATE TESTS
+    runEvidenceTest(
+        'Node.js preserves original punctuation and positions',
+        'Build APIs with Node.js and Express.',
+        'Node.js',
+        'Node.js'
+    );
+
+    runEvidenceTest(
+        '.NET evidence includes the original dot',
+        'Experience with .NET development.',
+        '.NET',
+        '.NET'
+    );
+
+    runEvidenceTest(
+        'HTML/CSS preserves the original comma',
+        'Experience with HTML, CSS and JavaScript.',
+        'HTML/CSS',
+        'HTML, CSS'
+    );
+
+    runEvidenceTest(
+        'Unicode characters before a skill preserve positions',
+        '🚀 Build with Node.js',
+        'Node.js',
+        'Node.js'
+    );
+
+    // --------------------------------------------------
+    // UNKNOWN SKILL CANDIDATE TEST
     // --------------------------------------------------
 
     console.log('\nUNKNOWN SKILL CANDIDATE TEST');
@@ -903,7 +1058,6 @@ if (require.main === module) {
 
     console.log(unknownCandidates);
 
-    // Verify the exact expected candidates.
     const expectedUnknownCandidates = [
         'Bun',
         'Drizzle ORM'
@@ -919,26 +1073,35 @@ if (require.main === module) {
     );
 
     if (!unknownTestsPassed) {
-
-        console.log(
-            'Expected:',
-            expectedUnknownCandidates
-        );
-
-        console.log(
-            'Actual:',
-            unknownCandidates
-        );
-
-        process.exitCode = 1;
+        failedTests++;
+        console.log('Expected:', expectedUnknownCandidates);
+        console.log('Actual:', unknownCandidates);
     }
 
-    // Final overall result.
-    if (!unknownTestsPassed) {
+    // --------------------------------------------------
+    // FINAL OVERALL SUMMARY
+    // --------------------------------------------------
+
+        const totalTests = 24;
+    const passedTests = totalTests - failedTests;
+
+    console.log('\n================================');
+    console.log('FINAL TEST SUMMARY');
+    console.log('================================');
+
+    console.log('Total tests:', totalTests);
+    console.log('Passed:', passedTests);
+    console.log('Failed:', failedTests);
+
+    if (failedTests > 0) {
         process.exitCode = 1;
+        console.log('\nSome tests need attention.');
+    } else {
+        console.log('\nAll tests passed successfully!');
     }
 
     console.log('\n================================');
     console.log('ALL TESTING COMPLETED');
     console.log('================================');
 }
+
