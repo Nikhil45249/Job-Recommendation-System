@@ -1,5 +1,6 @@
 
 const jobModel = require('../models/job.model');
+const { extractSkills } = require('../../../utils/skillExtractor')
 
 // Create a new job     
 async function createJob(req, res) {
@@ -18,6 +19,21 @@ async function createJob(req, res) {
             postedAt,
             expiresAt
         } = req.body;
+
+        // Extract technology skills from the job description
+        const extractedSkills = extractSkills(description || '')
+            .map(skill => skill.name);
+
+        // Merge manually supplied skills with automatically extracted skills
+        const manualSkills = Array.isArray(requiredSkills) ? requiredSkills : [];
+
+        const finalRequiredSkills = [
+            ...new Map(
+                [...manualSkills, ...extractedSkills]
+                    .filter(skill => typeof skill === 'string' && skill.trim())
+                    .map(skill => [skill.trim().toLowerCase(), skill.trim()])
+            ).values()
+        ];
 
         // Check whether a job with the same source URL already exists
         if (sources && sources.length > 0) {
@@ -40,7 +56,7 @@ async function createJob(req, res) {
             companyName,
             description,
             location,
-            requiredSkills,
+            requiredSkills: finalRequiredSkills,
             experienceLevel,
             employmentType,
             salary,
@@ -203,11 +219,29 @@ async function updateJob(req, res) {
         // Create an object containing only allowed fields
         const updateData = {};
 
-        allowedFields.forEach(field => {
-            if (req.body[field] !== undefined) {
-                updateData[field] = req.body[field];
-            }
-        });
+allowedFields.forEach(field => {
+    if (req.body[field] !== undefined) {
+        updateData[field] = req.body[field];
+    }
+});
+
+// Re-extract skills whenever the job description is updated
+if (req.body.description !== undefined) {
+    const extractedSkills = extractSkills(req.body.description || '')
+        .map(skill => skill.name);
+
+    const manualSkills = Array.isArray(req.body.requiredSkills)
+        ? req.body.requiredSkills
+        : [];
+
+    updateData.requiredSkills = [
+        ...new Map(
+            [...manualSkills, ...extractedSkills]
+                .filter(skill => typeof skill === 'string' && skill.trim())
+                .map(skill => [skill.trim().toLowerCase(), skill.trim()])
+        ).values()
+    ];
+}
 
         // Check whether request body is empty
         if (Object.keys(updateData).length === 0) {
