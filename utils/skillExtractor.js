@@ -491,6 +491,7 @@ for (const [key, entry] of technologyIndex) {
 // 11. EXTRACT SKILLS
 // ======================================================
 
+
 function extractSkills(text) {
 
     if (typeof text !== 'string' || !text.trim()) {
@@ -508,23 +509,35 @@ function extractSkills(text) {
 
     for (const matcher of compiledMatchers) {
 
-        const matches = matcher.regex.test(normalizedText);
+        // Reset regex state before matching.
+        matcher.regex.lastIndex = 0;
 
-        if (!matches) continue;
+        const match = matcher.regex.exec(normalizedText);
+
+        if (!match) continue;
 
         const technology = matcher.technology;
+
+        // Capture the exact matched phrase.
+        const matchedText = match[0].trim();
+
+        if (matchedSkills.has(technology.canonicalId)) {
+            continue;
+        }
 
         matchedSkills.set(
             technology.canonicalId,
             {
                 name: technology.name,
-                canonicalId: technology.canonicalId
+                canonicalId: technology.canonicalId,
+                matchedText
             }
         );
     }
 
     return [...matchedSkills.values()];
 }
+
 
 // ======================================================
 // 12. EXTRACTOR STATISTICS
