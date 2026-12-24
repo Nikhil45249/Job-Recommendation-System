@@ -11,112 +11,182 @@ import {
   X,
   RotateCcw,
   Clock3,
-  Banknote,
   Building2,
   ChevronDown,
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
 
-// Demo jobs for frontend development
-const jobsData = [
+// --------------------------------------------------
+// HARDCODED JOB DATA
+// --------------------------------------------------
+
+const initialJobs = [
   {
-    id: "1",
-    title: "Frontend Developer Intern",
-    company: "TechNova",
-    location: "Noida, India",
-    type: "Internship",
-    experience: "Fresher",
-    salary: 4.5,
-    salaryLabel: "₹3–6 LPA",
-    match: 94,
-    skills: ["React", "JavaScript", "CSS"],
+    id: "job-1",
+    title: "Frontend Developer",
+    company: "Tech Solutions",
+    location: "Noida",
+    type: "Full-time",
+    experience: "Entry Level",
+    salary: {
+      min: 300000,
+      max: 500000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹3,00,000 - ₹5,00,000 / year",
+    skills: ["React", "JavaScript", "HTML", "CSS", "Tailwind CSS"],
     logo: "T",
     postedDays: 1,
     description:
-      "Build responsive user interfaces and collaborate with the product team.",
+      "We are looking for a Frontend Developer with knowledge of React, JavaScript, HTML and CSS to build responsive web applications.",
   },
   {
-    id: "2",
-    title: "Software Developer Intern",
-    company: "CodeSphere",
-    location: "Bengaluru, India",
-    type: "Internship",
-    experience: "Fresher",
-    salary: 6,
-    salaryLabel: "₹4–8 LPA",
-    match: 88,
-    skills: ["C++", "DSA", "Git"],
-    logo: "C",
+    id: "job-2",
+    title: "MERN Stack Developer",
+    company: "Digital Innovations",
+    location: "Bengaluru",
+    type: "Full-time",
+    experience: "Mid Level",
+    salary: {
+      min: 500000,
+      max: 800000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹5,00,000 - ₹8,00,000 / year",
+    skills: ["MongoDB", "Express.js", "React", "Node.js"],
+    logo: "D",
     postedDays: 2,
     description:
-      "Work with engineers to develop, test, and improve software applications.",
+      "Join our development team to build scalable full-stack applications using the MERN technology stack.",
   },
   {
-    id: "3",
-    title: "Junior Data Analyst",
-    company: "DataBridge",
-    location: "Remote",
+    id: "job-3",
+    title: "Data Analyst",
+    company: "Analytics Hub",
+    location: "Delhi",
     type: "Full-time",
-    experience: "0–1 years",
-    salary: 5,
-    salaryLabel: "₹4–7 LPA",
-    match: 82,
-    skills: ["Python", "SQL", "Excel"],
-    logo: "D",
+    experience: "Entry Level",
+    salary: {
+      min: 400000,
+      max: 600000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹4,00,000 - ₹6,00,000 / year",
+    skills: ["Python", "SQL", "Excel", "Power BI"],
+    logo: "A",
     postedDays: 3,
     description:
-      "Analyze datasets and create reports that support business decisions.",
+      "Analyze business data, prepare reports and provide insights to support business decisions.",
   },
   {
-    id: "4",
-    title: "Full Stack Developer",
-    company: "PixelWorks",
-    location: "Noida, India",
+    id: "job-4",
+    title: "UI UX Designer",
+    company: "Creative Minds",
+    location: "Remote",
     type: "Full-time",
-    experience: "1–3 years",
-    salary: 9,
-    salaryLabel: "₹7–12 LPA",
-    match: 79,
-    skills: ["React", "Node.js", "MongoDB"],
-    logo: "P",
+    experience: "Mid Level",
+    salary: {
+      min: 500000,
+      max: 750000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹5,00,000 - ₹7,50,000 / year",
+    skills: ["Figma", "UI Design", "UX Research", "Prototyping"],
+    logo: "C",
     postedDays: 4,
     description:
-      "Develop and maintain frontend and backend features for web products.",
+      "Design intuitive user experiences and attractive interfaces for web and mobile applications.",
   },
   {
-    id: "5",
-    title: "Python Developer Intern",
-    company: "DataNest",
-    location: "Remote",
-    type: "Internship",
-    experience: "Fresher",
-    salary: 3.5,
-    salaryLabel: "₹3–5 LPA",
-    match: 91,
-    skills: ["Python", "SQL", "Git"],
-    logo: "D",
-    postedDays: 1,
-    description:
-      "Assist in building Python applications and working with data APIs.",
-  },
-  {
-    id: "6",
-    title: "UI/UX Designer",
-    company: "CreativeLabs",
-    location: "Delhi, India",
+    id: "job-5",
+    title: "Software Engineer",
+    company: "CodeCraft Technologies",
+    location: "Bengaluru",
     type: "Full-time",
-    experience: "1–3 years",
-    salary: 7,
-    salaryLabel: "₹5–9 LPA",
-    match: 68,
-    skills: ["Figma", "Prototyping", "UI Design"],
+    experience: "Senior Level",
+    salary: {
+      min: 900000,
+      max: 1200000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹9,00,000 - ₹12,00,000 / year",
+    skills: ["Java", "Spring Boot", "SQL", "REST API"],
     logo: "C",
     postedDays: 5,
     description:
-      "Design intuitive user experiences and high-quality product interfaces.",
+      "Develop, maintain and optimize enterprise software applications using modern development technologies.",
+  },
+  {
+    id: "job-6",
+    title: "React Developer Intern",
+    company: "WebTech Solutions",
+    location: "Noida",
+    type: "Internship",
+    experience: "Internship",
+    salary: {
+      min: 10000,
+      max: 15000,
+      currency: "INR",
+      period: "monthly",
+    },
+    salaryLabel: "₹10,000 - ₹15,000 / month",
+    skills: ["React", "JavaScript", "HTML", "CSS"],
+    logo: "W",
+    postedDays: 0,
+    description:
+      "An opportunity for aspiring developers to learn React and contribute to real-world frontend projects.",
+  },
+  {
+    id: "job-7",
+    title: "Python Developer",
+    company: "Innovate Systems",
+    location: "Delhi",
+    type: "Full-time",
+    experience: "Mid Level",
+    salary: {
+      min: 600000,
+      max: 850000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹6,00,000 - ₹8,50,000 / year",
+    skills: ["Python", "Django", "PostgreSQL", "REST API"],
+    logo: "I",
+    postedDays: 6,
+    description:
+      "Build backend applications and APIs using Python and Django. Work with databases and development teams.",
+  },
+  {
+    id: "job-8",
+    title: "Graphic Designer",
+    company: "Pixel Studio",
+    location: "Remote",
+    type: "Full-time",
+    experience: "Entry Level",
+    salary: {
+      min: 250000,
+      max: 400000,
+      currency: "INR",
+      period: "yearly",
+    },
+    salaryLabel: "₹2,50,000 - ₹4,00,000 / year",
+    skills: ["Photoshop", "Illustrator", "Figma", "Graphic Design"],
+    logo: "P",
+    postedDays: 7,
+    description:
+      "Create engaging visual designs, marketing materials and digital assets for various projects.",
   },
 ];
+
+// --------------------------------------------------
+// FILTER CONFIGURATION
+// --------------------------------------------------
 
 const initialFilters = {
   role: "All Roles",
@@ -125,6 +195,10 @@ const initialFilters = {
   salary: "Any Salary",
   type: "All Types",
 };
+
+// --------------------------------------------------
+// FILTER SELECT COMPONENT
+// --------------------------------------------------
 
 function FilterSelect({ label, value, onChange, options }) {
   return (
@@ -154,6 +228,10 @@ function FilterSelect({ label, value, onChange, options }) {
     </label>
   );
 }
+
+// --------------------------------------------------
+// JOB CARD COMPONENT
+// --------------------------------------------------
 
 function JobCard({ job, isSaved, onToggleSave }) {
   return (
@@ -226,34 +304,22 @@ function JobCard({ job, isSaved, onToggleSave }) {
       </div>
 
       <div className="mt-5 border-t border-border-dark pt-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs text-text-muted">Expected salary</p>
-            <p className="mt-1 font-semibold text-text-light">
-              {job.salaryLabel}
-            </p>
-          </div>
-
-          <div className="text-right">
-            <p className="text-xs text-text-muted">Profile match</p>
-            <p className="mt-1 text-lg font-bold text-primary">
-              {job.match}%
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-bg-input">
-          <div
-            className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${job.match}%` }}
-          />
+        <div>
+          <p className="text-xs text-text-muted">Expected salary</p>
+          <p className="mt-1 font-semibold text-text-light">
+            {job.salaryLabel}
+          </p>
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <span className="text-xs text-text-muted">
-            {job.postedDays === 1
-              ? "Posted 1 day ago"
-              : `Posted ${job.postedDays} days ago`}
+            {job.postedDays === null
+              ? "Posting date unavailable"
+              : job.postedDays === 0
+                ? "Posted today"
+                : job.postedDays === 1
+                  ? "Posted 1 day ago"
+                  : `Posted ${job.postedDays} days ago`}
           </span>
 
           <Link
@@ -269,13 +335,22 @@ function JobCard({ job, isSaved, onToggleSave }) {
   );
 }
 
+// --------------------------------------------------
+// JOBS PAGE
+// --------------------------------------------------
+
 const Jobs = () => {
+  // Jobs are now loaded from local hardcoded data.
+  // No backend API request is made here.
+  const [jobs] = useState(initialJobs);
+
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(initialFilters);
-  const [sortBy, setSortBy] = useState("match");
+  const [sortBy, setSortBy] = useState("recent");
   const [savedJobs, setSavedJobs] = useState([]);
   const [showFilters, setShowFilters] = useState(true);
 
+  // Update individual filters
   const updateFilter = (key, value) => {
     setFilters((current) => ({
       ...current,
@@ -283,12 +358,14 @@ const Jobs = () => {
     }));
   };
 
+  // Reset search and filters
   const resetFilters = () => {
     setSearch("");
     setFilters(initialFilters);
-    setSortBy("match");
+    setSortBy("recent");
   };
 
+  // Save and unsave jobs
   const toggleSave = (jobId) => {
     setSavedJobs((current) =>
       current.includes(jobId)
@@ -297,10 +374,11 @@ const Jobs = () => {
     );
   };
 
+  // Search, filter and sort jobs
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    const result = jobsData.filter((job) => {
+    const result = jobs.filter((job) => {
       const matchesSearch =
         !query ||
         job.title.toLowerCase().includes(query) ||
@@ -313,30 +391,46 @@ const Jobs = () => {
           /developer|engineer/i.test(job.title)) ||
         (filters.role === "Data Analyst" &&
           /data analyst/i.test(job.title)) ||
-        (filters.role === "Designer" && /designer/i.test(job.title));
+        (filters.role === "Designer" &&
+          /designer/i.test(job.title));
+
+      const location = job.location.toLowerCase();
 
       const matchesLocation =
         filters.location === "All Locations" ||
-        (filters.location === "Remote" && job.location === "Remote") ||
-        (filters.location === "Noida" && job.location.includes("Noida")) ||
-        (filters.location === "Bengaluru" &&
-          job.location.includes("Bengaluru")) ||
-        (filters.location === "Delhi" && job.location.includes("Delhi"));
+        (filters.location === "Remote" &&
+          location.includes("remote")) ||
+        location.includes(filters.location.toLowerCase());
 
       const matchesExperience =
         filters.experience === "Any Experience" ||
         job.experience === filters.experience;
 
+      // Salary filters apply to annual INR salaries.
+      const salary = job.salary;
+
+      const hasAnnualSalary =
+        salary?.currency === "INR" &&
+        salary?.period === "yearly";
+
       const matchesSalary =
         filters.salary === "Any Salary" ||
-        (filters.salary === "Below ₹5 LPA" && job.salary < 5) ||
-        (filters.salary === "₹5–8 LPA" &&
-          job.salary >= 5 &&
-          job.salary <= 8) ||
-        (filters.salary === "Above ₹8 LPA" && job.salary > 8);
+        (hasAnnualSalary &&
+          ((filters.salary === "Below ₹5 LPA" &&
+            salary.max != null &&
+            salary.max < 500000) ||
+            (filters.salary === "₹5–8 LPA" &&
+              salary.min != null &&
+              salary.max != null &&
+              salary.min <= 800000 &&
+              salary.max >= 500000) ||
+            (filters.salary === "Above ₹8 LPA" &&
+              salary.max != null &&
+              salary.max > 800000)));
 
       const matchesType =
-        filters.type === "All Types" || job.type === filters.type;
+        filters.type === "All Types" ||
+        job.type.toLowerCase() === filters.type.toLowerCase();
 
       return (
         matchesSearch &&
@@ -348,22 +442,19 @@ const Jobs = () => {
       );
     });
 
-    if (sortBy === "match") {
-      result.sort((a, b) => b.match - a.match);
-    } else if (sortBy === "salary") {
-      result.sort((a, b) => b.salary - a.salary);
+    if (sortBy === "salary") {
+      result.sort(
+        (a, b) => (b.salary?.max || 0) - (a.salary?.max || 0)
+      );
     } else if (sortBy === "recent") {
-      result.sort((a, b) => a.postedDays - b.postedDays);
+      result.sort(
+        (a, b) =>
+          (a.postedDays ?? Infinity) - (b.postedDays ?? Infinity)
+      );
     }
 
     return result;
-  }, [search, filters, sortBy]);
-
-  const hasActiveFilters =
-    search.trim() !== "" ||
-    Object.keys(initialFilters).some(
-      (key) => filters[key] !== initialFilters[key]
-    );
+  }, [jobs, search, filters, sortBy]);
 
   return (
     <DashboardLayout>
@@ -483,9 +574,12 @@ const Jobs = () => {
                   onChange={(value) => updateFilter("experience", value)}
                   options={[
                     { value: "Any Experience", label: "Any Experience" },
+                    { value: "Internship", label: "Internship" },
                     { value: "Fresher", label: "Fresher" },
-                    { value: "0–1 years", label: "0–1 years" },
-                    { value: "1–3 years", label: "1–3 years" },
+                    { value: "Entry Level", label: "Entry Level" },
+                    { value: "Mid Level", label: "Mid Level" },
+                    { value: "Senior Level", label: "Senior Level" },
+                    { value: "Not specified", label: "Not specified" },
                   ]}
                 />
 
@@ -540,7 +634,6 @@ const Jobs = () => {
                   onChange={(event) => setSortBy(event.target.value)}
                   className="appearance-none rounded-lg border border-border-dark bg-bg-dark py-2.5 pl-3 pr-9 text-sm text-text-primary outline-none focus:border-primary"
                 >
-                  <option value="match">Best Match</option>
                   <option value="recent">Most Recent</option>
                   <option value="salary">Highest Salary</option>
                 </select>
@@ -592,10 +685,9 @@ const Jobs = () => {
           )}
 
           {/* Demo Data Notice */}
-          <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-text-muted">
-            <Banknote size={15} className="mt-0.5 shrink-0" />
-            Job listings, salary ranges, and match percentages are sample data
-            for the frontend preview.
+          <p className="mt-5 text-xs leading-5 text-text-muted">
+            Job listings are currently displayed using local hardcoded demo
+            data. Salary information is displayed when provided.
           </p>
         </div>
       </div>
